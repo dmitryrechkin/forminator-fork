@@ -128,7 +128,22 @@ function forminator_object_to_array( $object_values ) {
  * @return mixed
  */
 function forminator_ajax_url() {
-	return admin_url( 'admin-ajax.php', is_ssl() ? 'https' : 'http' );
+	/**
+	 * Route AJAX requests based on context to enable firewall protection:
+	 * 
+	 * - Admin context: Use standard admin-ajax.php (admins need wp-admin access anyway)
+	 * - Frontend context: Use custom public endpoint to bypass firewall restrictions
+	 * 
+	 * This allows firewalls to completely block /wp-admin/* for non-admin users
+	 * while maintaining full frontend form functionality.
+	 */
+	if (is_admin()) {
+		// Admin backend requests use standard admin-ajax (these actions are in /admin/ directory)
+		return admin_url('admin-ajax.php');
+	}
+	
+	// Frontend requests (including logged-in users on frontend) use custom endpoint
+	return home_url( '/?forminator_ajax=1' );
 }
 
 /**
