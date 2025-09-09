@@ -583,3 +583,63 @@ if ( file_exists( forminator_plugin_dir() . 'library/lib/action-scheduler/action
 		}
 	);
 }
+
+/**
+ * Custom AJAX handler for frontend Forminator actions to bypass firewall restrictions.
+ * 
+ * This handler allows complete isolation of wp-admin from non-admin users by routing
+ * frontend form submissions through a public endpoint (/?forminator_ajax=1) instead 
+ * of the standard /wp-admin/admin-ajax.php.
+ * 
+ * Benefits:
+ * - Firewalls can block ALL POST requests to /wp-admin/* for non-admin users
+ * - Frontend users (logged-in and anonymous) can still submit forms normally  
+ * - Admin functionality remains completely unchanged and secure
+ * - Zero impact on existing plugin behavior
+ * 
+ * Security: This handler only processes actions with 'forminator_' prefix and relies
+ * on Forminator's own action handlers for permission/nonce validation.
+ */
+add_action('template_redirect', function() {
+	if (isset($_GET['forminator_ajax'])) {
+		// Validate action parameter
+		if (empty($_REQUEST['action']) || !is_scalar($_REQUEST['action'])) {
+			wp_die('0', 400);
+		}
+		
+		$action = $_REQUEST['action'];
+		
+		// Only handle forminator frontend actions (nopriv)
+		if (0 !== strpos($action, 'forminator_')) {
+			wp_die('0', 400);
+		}
+		
+		// Set up minimal AJAX environment for frontend
+		define('DOING_AJAX', true);
+		
+		// Send basic headers
+		header('Content-Type: text/html; charset=' . get_option('blog_charset'));
+		send_nosniff_header();
+		nocache_headers();
+		
+		// Ensure Forminator is loaded (it should be already)
+		if (class_exists('Forminator')) {
+			Forminator::get_instance();
+		}
+		
+		// Execute frontend AJAX actions (both logged-in and non-logged-in)
+		if (is_user_logged_in()) {
+			if (!has_action("wp_ajax_{$action}")) {
+				wp_die('0', 400);
+			}
+			do_action("wp_ajax_{$action}");
+		} else {
+			if (!has_action("wp_ajax_nopriv_{$action}")) {
+				wp_die('0', 400);
+			}
+			do_action("wp_ajax_nopriv_{$action}");
+		}
+		
+		wp_die('0');
+	}
+});
